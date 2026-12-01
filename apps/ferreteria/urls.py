@@ -1,5 +1,5 @@
 from django.urls import path, include
-from apps.ferreteria import views
+from apps.ferreteria import api, views
 
 app_name = 'ferreteria'
 
@@ -18,9 +18,19 @@ categoria_patterns = [
     path('<int:pk>/eliminar/', views.categoria_delete, name='category-delete'),
 ]
 
+# API JSON para la aplicación móvil PWA (ES3)
+api_patterns = [
+    path('sesion/', api.sesion, name='api-sesion'),
+    path('productos/', api.producto_list, name='api-producto-list'),
+    path('productos/<int:pk>/', api.producto_detail, name='api-producto-detail'),
+    path('productos/<int:pk>/ajuste/', api.ajuste_stock, name='api-ajuste-stock'),
+    path('preventa/', api.preventa, name='api-preventa'),
+]
+
 urlpatterns = [
     path('', views.log_in, name='log-in'),
     path('logout/', views.log_out, name='log-out'),
     path('categorias/', include(categoria_patterns)),
     path('productos/', include(producto_patterns)),
+    path('api/v1/', include(api_patterns)),
 ]

@@ -1,4 +1,5 @@
 import io
+import json
 import shutil
 import tempfile
 
@@ -7,7 +8,7 @@ from PIL import Image
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import ProtectedError
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Categoria, Producto, STOCK_CRITICO
@@ -300,3 +301,70 @@ class FerreteriaTestCase(TestCase):
 
         ficha = self.client.get(reverse('ferreteria:producto-detail', args=[critico.pk]))
         self.assertContains(ficha, '<span class="stock stock-critico">Stock crítico</span>', html=True)
+
+
+class ApiMovilTestCase(TestCase):
+    """Pruebas de la API JSON que consume la PWA móvil (ES3)."""
+
+    def setUp(self):
+        User.objects.create_user('bodega', password='clave-segura-123')
+        categoria = Categoria.objects.create(nombre='Herramientas')
+        self.producto = Producto.objects.create(
+            codigo='HER-TAL-18V', nombre='Taladro 18V', categoria=categoria,
+            descripcion='Taladro inalámbrico', precio=10000, stock=8,
+        )
+
+    def post_json(self, nombre, datos, *args, client=None):
+        return (client or self.client).post(reverse(nombre, args=args), json.dumps(datos),
+                                            content_type='application/json')
+
+    def iniciar_sesion(self):
+        return self.post_json('ferreteria:api-sesion', {'username': 'bodega', 'password': 'clave-segura-123'})
+
+    def test_api_exige_sesion_y_responde_401_en_json(self):
+        res = self.client.get(reverse('ferreteria:api-producto-list'))
+        self.assertEqual(res.status_code, 401)
+        self.assertEqual(res.json()['status'], 'error')
+
+    def test_login_por_api_y_catalogo(self):
+        self.assertEqual(self.iniciar_sesion().json()['usuario']['username'], 'bodega')
+        datos = self.client.get(reverse('ferreteria:api-producto-list'), {'q': 'taladro'}).json()
+        self.assertEqual(datos['count'], 1)
+        self.assertEqual(datos['criticos'], 1)
+        self.assertEqual(datos['productos'][0]['estado_stock'], 'critico')
+
+    def test_login_por_api_con_clave_incorrecta(self):
+        res = self.post_json('ferreteria:api-sesion', {'username': 'bodega', 'password': 'mala'})
+        self.assertEqual(res.status_code, 401)
+
+    def test_ajuste_de_stock_se_guarda_en_la_base(self):
+        self.iniciar_sesion()
+        res = self.post_json('ferreteria:api-ajuste-stock', {'nuevo_stock': 15}, self.producto.pk)
+        self.assertEqual(res.json()['producto']['stock'], 15)
+        self.post_json('ferreteria:api-ajuste-stock', {'delta': -3}, self.producto.pk)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 12)
+
+    def test_ajuste_rechaza_stock_negativo(self):
+        self.iniciar_sesion()
+        res = self.post_json('ferreteria:api-ajuste-stock', {'delta': -100}, self.producto.pk)
+        self.assertEqual(res.status_code, 400)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 8)
+
+    def test_preventa_calcula_totales_en_el_servidor(self):
+        self.iniciar_sesion()
+        datos = self.post_json('ferreteria:api-preventa', {'items': [{'id': self.producto.pk, 'cantidad': 2}]}).json()
+        self.assertEqual((datos['subtotal'], datos['iva'], datos['total']), (20000, 3800, 23800))
+        self.assertTrue(datos['folio'].startswith('PRE-'))
+
+    def test_preventa_rechaza_cantidad_mayor_al_stock(self):
+        self.iniciar_sesion()
+        res = self.post_json('ferreteria:api-preventa', {'items': [{'id': self.producto.pk, 'cantidad': 9}]})
+        self.assertEqual(res.status_code, 409)
+
+    def test_api_exige_token_csrf(self):
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.login(username='bodega', password='clave-segura-123')
+        res = self.post_json('ferreteria:api-ajuste-stock', {'nuevo_stock': 1}, self.producto.pk, client=cliente)
+        self.assertEqual(res.status_code, 403)

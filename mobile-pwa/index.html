@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>El Constructor - Extensión Móvil de Inventario</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Selector rápido para demostración y captura de mockups -->
+  <div class="demo-bar">
+    <span>Vista Mockup:</span>
+    <select id="demo-view-select" onchange="switchView(this.value)">
+      <option value="login">1. Acceso Operario</option>
+      <option value="dashboard" selected>2. Panel de Turno</option>
+      <option value="catalogo">3. Catálogo & Stock</option>
+      <option value="detalle">4. Ficha & Ajuste Bodega</option>
+      <option value="preventa">5. Preventa Mesón</option>
+      <option value="confirmacion">6. Folio & Código QR</option>
+    </select>
+  </div>
+
+  <!-- Marco del Smartphone -->
+  <div class="phone-wrapper">
+    
+    <!-- Barra de Estado del Dispositivo -->
+    <div class="status-bar">
+      <span>10:45</span>
+      <div class="notch"></div>
+      <div class="status-icons">
+        <span>5G</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+        <span>98%</span>
+      </div>
+    </div>
+
+    <!-- Barra Top Oficial (Igual a la versión Web ES2) -->
+    <div class="barra-top">
+      <span>Sistema de inventario · Mesón y bodega</span>
+      <div class="estado-red-pill" id="network-pill" title="Estado de la conexión">
+        <div class="estado-red-punto"></div>
+        <span id="network-text">En línea</span>
+      </div>
+    </div>
+
+    <!-- Cabecera Oficial con Identidad Visual ES2 -->
+    <header class="cabecera">
+      <div class="marca">
+        <div class="marca-icono">
+          <!-- Icono martillo oficial de ES2 -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/>
+            <path d="m18 15 4-4"/>
+            <path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="marca-nombre">El Constructor</div>
+          <div class="marca-sub">Ferretería y materiales</div>
+        </div>
+      </div>
+      <div style="font-size: 11px; text-align: right; color: var(--gris);">
+        Personal<br><strong id="header-usuario" style="color: var(--tinta);">gbiggio</strong>
+      </div>
+    </header>
+
+    <!-- Contenedor Scrollable de Pantallas -->
+    <main class="screen-container">
+
+      <!-- ==========================================
+           VISTA 1: LOGIN OPERARIO
+           ========================================== -->
+      <section id="view-login" class="view-section">
+        <div class="login-card">
+          <div class="login-icon-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          </div>
+          <h2 style="font-size: 17px; color: var(--tinta); margin-bottom: 2px;">Acceso de Operario</h2>
+          <p style="font-size: 12px; color: var(--gris); margin-bottom: 16px;">
+            Módulo móvil para mesón de ventas y bodega
+          </p>
+
+          <div class="form-group">
+            <label class="form-label">RUT o Usuario</label>
+            <input type="text" id="login-user" class="form-input" value="gbiggio" placeholder="Nombre de usuario" autocomplete="username">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Contraseña</label>
+            <input type="password" id="login-pass" class="form-input" value="••••••••••••" placeholder="Contraseña" autocomplete="current-password">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Sucursal o Bodega</label>
+            <select class="form-select">
+              <option>Casa Matriz - Mesón Central</option>
+              <option>Bodega Principal - Sector Áridos</option>
+              <option>Patio Exterior - Racks Tuberías</option>
+            </select>
+          </div>
+
+          <p id="login-msg" class="login-msg" role="alert"></p>
+
+          <button class="boton-principal" onclick="iniciarSesion()">
+            <span>Ingresar al inventario</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+          
+          <button class="boton-secundario" onclick="accesoPin()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 0 0-7.07 17.07l.07.07a10 10 0 0 0 14 0l.07-.07A10 10 0 0 0 12 2Z"/><path d="M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M7.5 17.5a6 6 0 0 1 9 0"/></svg>
+            <span>Acceso rápido con PIN de turno</span>
+          </button>
+
+          <p style="font-size: 10px; color: var(--gris); margin-top: 14px;">
+            UNAB APTC106 Grupo 6 &bull; Plataforma Omnicanal
+          </p>
+        </div>
+      </section>
+
+      <!-- ==========================================
+           VISTA 2: DASHBOARD PRINCIPAL
+           ========================================== -->
+      <section id="view-dashboard" class="view-section active">
+        <!-- Tarjeta de Turno -->
+        <div class="perfil-turno-card">
+          <div>
+            <div style="font-size: 10.5px; opacity: 0.8; letter-spacing: 0.5px; text-transform: uppercase;">Operario de Turno</div>
+            <div id="dash-nombre" style="font-size: 16px; font-weight: 800;">Giovanni Biggio</div>
+            <div style="font-size: 11px; opacity: 0.85;">Mesón Central & Patio Materiales</div>
+          </div>
+          <div style="text-align: right;">
+            <span style="background: rgba(255,255,255,0.15); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;">
+              Turno Mañana
+            </span>
+          </div>
+        </div>
+
+        <!-- Indicadores de Inventario (Conforme a ES2) -->
+        <div class="indicadores-grid">
+          <div class="tarjeta-kpi alerta">
+            <div class="kpi-icono rojo">
+              <!-- Icono alerta SVG oficial ES2 -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+              </svg>
+            </div>
+            <div>
+              <div id="kpi-criticos" class="kpi-valor" style="color: var(--rojo);">2</div>
+              <div class="kpi-texto">Stock crítico</div>
+            </div>
+          </div>
+
+          <div class="tarjeta-kpi">
+            <div class="kpi-icono neutro">
+              <!-- Icono caja SVG oficial ES2 -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>
+              </svg>
+            </div>
+            <div>
+              <div id="kpi-activos" class="kpi-valor">8</div>
+              <div class="kpi-texto">Insumos activos</div>
+            </div>
+          </div>
+
+          <div class="tarjeta-kpi">
+            <div class="kpi-icono verde">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+              </svg>
+            </div>
+            <div>
+              <div id="kpi-preventas" class="kpi-valor">12</div>
+              <div class="kpi-texto">Preventas hoy</div>
+            </div>
+          </div>
+
+          <div class="tarjeta-kpi">
+            <div class="kpi-icono naranjo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/>
+              </svg>
+            </div>
+            <div>
+              <div id="kpi-familias" class="kpi-valor">5</div>
+              <div class="kpi-texto">Categorías</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accesos Rápidos Táctiles -->
+        <div class="seccion-titulo">
+          <span>Operaciones Rápidas</span>
+          <span style="font-size: 11px; color: var(--rojo); cursor: pointer;" onclick="switchView('catalogo')">Ver catálogo completo</span>
+        </div>
+
+        <div class="accesos-grid">
+          <div class="acceso-boton" onclick="switchView('catalogo')">
+            <div class="acceso-icono-wrapper">
+              <!-- Icono buscar SVG oficial ES2 -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            </div>
+            <div class="acceso-nombre">Consultar Stock</div>
+          </div>
+
+          <div class="acceso-boton" onclick="abrirAjusteRapido()">
+            <div class="acceso-icono-wrapper">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </div>
+            <div class="acceso-nombre">Ajuste de Bodega</div>
+          </div>
+
+          <div class="acceso-boton" onclick="switchView('preventa')">
+            <div class="acceso-icono-wrapper">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+            </div>
+            <div class="acceso-nombre">Emitir Preventa</div>
+          </div>
+
+          <div class="acceso-boton" onclick="sincronizarPendientes()">
+            <div class="acceso-icono-wrapper">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+            </div>
+            <div class="acceso-nombre">Sincronizar Offline</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==========================================
+           VISTA 3: CATÁLOGO TÁCTIL Y BÚSQUEDA
+           ========================================== -->
+      <section id="view-catalogo" class="view-section">
+        <!-- Buscador Móvil -->
+        <div class="buscador-movil">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="search-input" placeholder="Buscar por SKU, nombre o especificación">
+        </div>
+
+        <!-- Pastillas de Familias (Identidad ES2) -->
+        <div class="familias-scroll">
+          <div class="pastilla activa" data-category="Todas las familias">Todas las familias</div>
+          <div class="pastilla" data-category="Materiales">Materiales Básicos</div>
+          <div class="pastilla" data-category="Herramientas">Herramientas</div>
+          <div class="pastilla" data-category="Pinturas">Pinturas</div>
+          <div class="pastilla" data-category="Fijaciones">Fijaciones</div>
+          <div class="pastilla" data-category="Electricidad">Electricidad</div>
+        </div>
+
+        <!-- Listado de Productos -->
+        <div id="catalog-list">
+          <!-- Renderizado con fotos reales y datos ES2 -->
+        </div>
+      </section>
+
+      <!-- ==========================================
+           VISTA 4: FICHA DE DETALLE & AJUSTE RÁPIDO
+           ========================================== -->
+      <section id="view-detalle" class="view-section">
+        <div class="tarjeta-detalle">
+          <div class="detalle-cabecera">
+            <img id="detail-product-img" class="detalle-foto" src="img/her-tal-18v.jpg" alt="Producto">
+            <div>
+              <div id="detail-product-sku" style="font-size: 10.5px; font-weight: 700; color: var(--gris);">HER-TAL-18V · Herramientas</div>
+              <h3 id="detail-product-name" style="font-size: 15px; color: var(--tinta); line-height: 1.2;">Taladro Percutor Inalámbrico 18V Bosch</h3>
+              <div id="detail-product-price" style="font-size: 17px; font-weight: 800; color: var(--rojo); margin-top: 2px;">$ 129.990</div>
+            </div>
+          </div>
+
+          <p id="detail-product-desc" style="font-size: 12px; color: var(--gris); line-height: 1.4; margin-bottom: 10px;">
+            Mandril 13mm, 2 baterías de litio y maletín de transporte para trabajo pesado.
+          </p>
+
+          <div id="detail-product-location" style="font-size: 11.5px; font-weight: 600; color: var(--texto); background: #f8fafc; border: 1px solid var(--borde); padding: 7px 10px; border-radius: 6px;">
+            Ubicación en bodega: Vitrina Seguridad Mesón
+          </div>
+
+          <!-- Módulo de Ajuste Rápido de Stock en Bodega -->
+          <div class="caja-ajuste-stock">
+            <div style="font-size: 11.5px; font-weight: 700; color: var(--tinta); text-transform: uppercase;">
+              Ajuste de Existencias Físicas
+            </div>
+            <div style="font-size: 11px; color: var(--gris);">Recepción de carga o conteo de inventario</div>
+
+            <div class="stepper-control">
+              <button class="btn-stepper" onclick="adjustStockStep(-1)">−</button>
+              <span class="stepper-val" id="stepper-display">8</span>
+              <button class="btn-stepper" onclick="adjustStockStep(1)">+</button>
+            </div>
+
+            <button class="boton-principal" style="padding: 10px; font-size: 13px;" onclick="saveStockAdjustment()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span>Guardar ajuste en inventario</span>
+            </button>
+          </div>
+
+          <button class="boton-secundario" style="margin-top: 10px; width: 100%; padding: 11px;" onclick="addCurrentToCart()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+            <span>Añadir a preventa en mesón</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==========================================
+           VISTA 5: PREVENTA EN MESÓN
+           ========================================== -->
+      <section id="view-preventa" class="view-section">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <h3 style="font-size: 14.5px; font-weight: 700; color: var(--tinta);">Preventa Activa · Mesón</h3>
+          <span style="font-size: 11px; color: var(--gris);">Atención cliente en sala</span>
+        </div>
+
+        <div id="cart-items-container">
+          <!-- Renderizado dinámico de items -->
+        </div>
+
+        <!-- Totales de Preventa -->
+        <div class="resumen-totales-box">
+          <div class="linea-total">
+            <span>Subtotal Neto:</span>
+            <span id="cart-subtotal">$ 175.950</span>
+          </div>
+          <div class="linea-total">
+            <span>IVA (19%):</span>
+            <span id="cart-iva">$ 33.431</span>
+          </div>
+          <div class="linea-total gran-total">
+            <span>Total a Pagar:</span>
+            <span id="cart-total" style="color: var(--rojo);">$ 209.381</span>
+          </div>
+        </div>
+
+        <button class="boton-principal" style="margin-top: 12px;" onclick="checkoutPreventa()">
+          <span>Generar Comprobante de Preventa</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </button>
+      </section>
+
+      <!-- ==========================================
+           VISTA 6: CONFIRMACIÓN Y CÓDIGO QR
+           ========================================== -->
+      <section id="view-confirmacion" class="view-section">
+        <div class="tarjeta-exito">
+          <div class="icono-exito-circulo">
+            <!-- Icono check SVG oficial ES2 -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <h3 style="font-size: 17px; color: var(--tinta);">Comprobante Emitido</h3>
+          <p style="font-size: 12px; color: var(--gris); margin-top: 3px;">
+            Presentar en caja central para validación, pago y retiro en bodega.
+          </p>
+
+          <div style="margin-top: 12px;">
+            <span style="font-size: 10.5px; font-weight: 700; color: var(--gris); text-transform: uppercase;">Folio de Atención</span>
+            <div id="confirmation-folio" style="font-size: 24px; font-weight: 900; color: var(--tinta); letter-spacing: 0.5px;">#PRE-8492</div>
+          </div>
+
+          <!-- Código QR Vectorial -->
+          <div class="qr-contenedor">
+            <svg width="120" height="120" viewBox="0 0 100 100">
+              <rect x="5" y="5" width="28" height="28" rx="2" fill="#0f172a" />
+              <rect x="11" y="11" width="16" height="16" fill="#fff" />
+              <rect x="15" y="15" width="8" height="8" fill="#0f172a" />
+
+              <rect x="67" y="5" width="28" height="28" rx="2" fill="#0f172a" />
+              <rect x="73" y="11" width="16" height="16" fill="#fff" />
+              <rect x="77" y="15" width="8" height="8" fill="#0f172a" />
+
+              <rect x="5" y="67" width="28" height="28" rx="2" fill="#0f172a" />
+              <rect x="11" y="73" width="16" height="16" fill="#fff" />
+              <rect x="15" y="77" width="8" height="8" fill="#0f172a" />
+
+              <rect x="40" y="8" width="8" height="8" fill="#dc2626" />
+              <rect x="50" y="18" width="8" height="8" fill="#0f172a" />
+              <rect x="40" y="38" width="18" height="18" rx="2" fill="#0f172a" />
+              <rect x="68" y="42" width="10" height="10" fill="#0f172a" />
+              <rect x="18" y="45" width="8" height="8" fill="#0f172a" />
+              <rect x="42" y="68" width="12" height="12" fill="#0f172a" />
+              <rect x="64" y="68" width="16" height="8" fill="#dc2626" />
+              <rect x="76" y="80" width="12" height="12" fill="#0f172a" />
+            </svg>
+            <span style="font-size: 10px; font-weight: 700; color: var(--gris);">Escanear en Caja Central</span>
+          </div>
+
+          <div id="confirmation-nota" style="background: #f8fafc; border: 1px solid var(--borde); padding: 8px 10px; border-radius: 6px; font-size: 11px; color: var(--gris); margin-bottom: 12px;">
+            Registrada en el servidor &bull; Reserva válida por 30 minutos.
+          </div>
+
+          <button class="boton-principal" onclick="switchView('dashboard')">
+            <span>Volver al inicio</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Barra Inferior de Navegación con SVG Oficiales -->
+    <nav class="nav-inferior" id="nav-inferior">
+      <a class="nav-link activo" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Inicio</span>
+      </a>
+      <a class="nav-link" data-view="catalogo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>Catálogo</span>
+      </a>
+      <a class="nav-link" data-view="preventa">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
+        <span>Preventa (<span id="cart-badge">3</span>)</span>
+      </a>
+      <a class="nav-link" data-view="detalle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
+        <span>Ajuste</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
