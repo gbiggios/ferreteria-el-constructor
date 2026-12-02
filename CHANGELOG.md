@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0] — 2026-12-01 (ES3: preventas guardadas)
+
+- Modelos `Preventa` y `PreventaItem` (migración `0004_preventas`): la preventa del mesón se guarda con folio correlativo (`PRE-00001`), vendedor, montos y el precio de cada línea al momento de la venta.
+- El comprobante muestra un código QR real con el folio, generado por el servidor en SVG (nueva dependencia `qrcode`).
+- Las preventas se revisan en el panel de administración: búsqueda por folio y cambio de estado (pendiente, pagada, anulada).
+- Se quitó el texto "Reserva válida por 30 minutos" del comprobante: la preventa no aparta stock.
+- Pruebas automatizadas: de 43 a 45.
+
 ## [1.2.0] — 2026-12-01 (ES3: integración móvil/web)
 
 - Aplicación móvil PWA en `mobile-pwa/` (6 vistas: acceso, panel de turno, catálogo, ficha y ajuste de stock, preventa y comprobante), instalable desde el navegador sin tienda de aplicaciones.
@@ -29,7 +37,7 @@
 
 ## Pendiente
 
-- Guardar las preventas en la base de datos (hoy solo se validan y se calculan).
+- Descontar el stock al marcar una preventa como pagada en caja.
 - Roles por perfil (mesón, bodega) con grupos de Django.
 - Servir la PWA con HTTPS en producción (requisito para instalarla desde otro equipo).
 - SKU y nombre de categoría únicos sin distinguir mayúsculas.

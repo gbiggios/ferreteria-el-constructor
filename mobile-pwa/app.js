@@ -592,14 +592,17 @@ async function checkoutPreventa() {
   const nota = document.getElementById("confirmation-nota");
   if (state.modoDemo) {
     folio = "PRE-" + Math.floor(1000 + Math.random() * 9000);
-    if (nota) nota.textContent = "Modo demostración (sin servidor) • Reserva válida por 30 minutos.";
+    if (nota) nota.textContent = "Modo demostración (sin servidor) • Folio y QR ilustrativos.";
   } else {
     try {
       // El servidor valida el stock y calcula los totales; el celular no decide precios
       const items = state.cart.map((item) => ({ id: item.producto.id, cantidad: item.cantidad }));
       const datos = await api("/preventa/", { method: "POST", body: { items } });
       folio = datos.folio;
-      if (nota) nota.textContent = `Registrada en el servidor • Total ${formatCLP(datos.total)} • Válida por ${datos.expira_minutos} minutos.`;
+      if (nota) nota.textContent = `Guardada en el servidor • Total ${formatCLP(datos.total)} • ${datos.estado}.`;
+      // El QR lo genera el servidor (SVG con el folio) para que caja lo escanee desde la pantalla
+      const qr = document.getElementById("confirmation-qr");
+      if (qr) qr.innerHTML = datos.qr_svg;
     } catch (err) {
       alert(err.status ? err.message : "La preventa requiere conexión con el servidor.");
       return;

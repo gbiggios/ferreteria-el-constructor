@@ -4,16 +4,19 @@ Usa la misma sesión de Django que el sitio web: el móvil inicia sesión en /ap
 y luego envía la cookie de sesión y el token CSRF en cada petición que modifica datos.
 """
 import json
-import secrets
 from functools import wraps
 
+import qrcode
+import qrcode.image.svg
+
 from django.contrib.auth import authenticate, login, logout
+from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
-from .models import Categoria, Producto
+from .models import Categoria, Preventa, PreventaItem, Producto
 
 IVA = 0.19
 
@@ -144,13 +147,19 @@ def ajuste_stock(request, pk):
     return JsonResponse({'status': 'ok', 'producto': producto_a_dict(p)})
 
 
+def qr_svg(texto):
+    """Código QR del folio en SVG, para que caja lo escanee desde la pantalla del celular."""
+    imagen = qrcode.make(texto, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+    return imagen.to_string(encoding='unicode')
+
+
 @require_POST
 @api_login_required
 def preventa(request):
     """
     Preventa de mesón: {"items": [{"id": 1, "cantidad": 2}, ...]}.
-    Valida stock y calcula los totales en el servidor (el cliente no decide precios).
-    No descuenta stock: eso ocurre al pagar en caja. Por ahora la preventa no se guarda en la base.
+    Valida stock, calcula los totales en el servidor (el cliente no decide precios) y guarda la preventa
+    con un folio correlativo. No descuenta stock: eso ocurre al pagar en caja.
     """
     datos = leer_json(request)
     items = (datos or {}).get('items')
@@ -170,18 +179,27 @@ def preventa(request):
         if not p.disponible or cantidad > p.stock:
             return JsonResponse({'status': 'error',
                                  'message': f'Stock insuficiente de {p.nombre} (quedan {p.stock}).'}, status=409)
-        total_linea = p.precio * cantidad
-        subtotal += total_linea
-        lineas.append({'id': p.id, 'codigo': p.codigo, 'nombre': p.nombre,
-                       'precio': p.precio, 'cantidad': cantidad, 'total': total_linea})
+        subtotal += p.precio * cantidad
+        lineas.append((p, cantidad))
 
     iva = round(subtotal * IVA)
+    with transaction.atomic():
+        venta = Preventa.objects.create(vendedor=request.user, subtotal=subtotal, iva=iva, total=subtotal + iva)
+        venta.folio = f'PRE-{venta.pk:05d}'
+        venta.save(update_fields=['folio'])
+        PreventaItem.objects.bulk_create(
+            PreventaItem(preventa=venta, producto=p, cantidad=cantidad, precio_unitario=p.precio)
+            for p, cantidad in lineas
+        )
+
     return JsonResponse({
         'status': 'ok',
-        'folio': f'PRE-{secrets.randbelow(9000) + 1000}',
-        'lineas': lineas,
+        'folio': venta.folio,
+        'estado': venta.get_estado_display(),
+        'lineas': [{'id': p.id, 'codigo': p.codigo, 'nombre': p.nombre, 'precio': p.precio,
+                    'cantidad': cantidad, 'total': p.precio * cantidad} for p, cantidad in lineas],
         'subtotal': subtotal,
         'iva': iva,
-        'total': subtotal + iva,
-        'expira_minutos': 30,
-    })
+        'total': venta.total,
+        'qr_svg': qr_svg(venta.folio),
+    }, status=201)

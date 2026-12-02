@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.urls import reverse_lazy
@@ -96,3 +97,47 @@ class Producto(BaseModel):
         if self.stock <= STOCK_CRITICO:
             return 'critico'
         return 'disponible'
+
+
+class Preventa(BaseModel):
+    """Preventa armada en el mesón desde la app móvil. Se paga en caja presentando el folio o su código QR."""
+    ESTADOS = [
+        ('pendiente', 'Pendiente de pago'),
+        ('pagada', 'Pagada en caja'),
+        ('anulada', 'Anulada'),
+    ]
+
+    folio = models.CharField(max_length=20, unique=True, null=True, blank=True, verbose_name='Folio')
+    vendedor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                 related_name='preventas', verbose_name='Vendedor')
+    subtotal = models.PositiveIntegerField(verbose_name='Subtotal ($ CLP)')
+    iva = models.PositiveIntegerField(verbose_name='IVA 19% ($ CLP)')
+    total = models.PositiveIntegerField(verbose_name='Total ($ CLP)')
+    estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente', verbose_name='Estado')
+
+    class Meta:
+        verbose_name = 'Preventa'
+        verbose_name_plural = 'Preventas'
+        ordering = ['-created']
+
+    def __str__(self):
+        return self.folio or f'Preventa {self.pk}'
+
+
+class PreventaItem(models.Model):
+    """Línea de la preventa. Guarda el precio del momento para que el comprobante no cambie si sube el precio."""
+    preventa = models.ForeignKey(Preventa, on_delete=models.CASCADE, related_name='items', verbose_name='Preventa')
+    producto = models.ForeignKey(Producto, on_delete=models.PROTECT, related_name='preventa_items', verbose_name='Producto')
+    cantidad = models.PositiveIntegerField(validators=[MinValueValidator(1)], verbose_name='Cantidad')
+    precio_unitario = models.PositiveIntegerField(verbose_name='Precio unitario ($ CLP)')
+
+    class Meta:
+        verbose_name = 'Línea de preventa'
+        verbose_name_plural = 'Líneas de preventa'
+
+    def __str__(self):
+        return f'{self.cantidad} x {self.producto.nombre}'
+
+    @property
+    def total(self):
+        return self.precio_unitario * self.cantidad

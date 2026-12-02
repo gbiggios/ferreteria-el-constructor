@@ -11,7 +11,7 @@ from django.db.models import ProtectedError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from .models import Categoria, Producto, STOCK_CRITICO
+from .models import Categoria, Preventa, Producto, STOCK_CRITICO
 
 
 MEDIA_PRUEBAS = tempfile.mkdtemp()
@@ -358,10 +358,31 @@ class ApiMovilTestCase(TestCase):
         self.assertEqual((datos['subtotal'], datos['iva'], datos['total']), (20000, 3800, 23800))
         self.assertTrue(datos['folio'].startswith('PRE-'))
 
+    def test_preventa_se_guarda_con_folio_y_lineas(self):
+        self.iniciar_sesion()
+        res = self.post_json('ferreteria:api-preventa', {'items': [{'id': self.producto.pk, 'cantidad': 3}]})
+        self.assertEqual(res.status_code, 201)
+        venta = Preventa.objects.get(folio=res.json()['folio'])
+        self.assertEqual(venta.folio, f'PRE-{venta.pk:05d}')
+        self.assertEqual((venta.vendedor.username, venta.total, venta.estado), ('bodega', 35700, 'pendiente'))
+        linea = venta.items.get()
+        self.assertEqual((linea.producto, linea.cantidad, linea.precio_unitario, linea.total),
+                         (self.producto, 3, 10000, 30000))
+        # La preventa no descuenta stock: eso ocurre al pagar en caja
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 8)
+
+    def test_preventa_entrega_qr_con_el_folio(self):
+        self.iniciar_sesion()
+        datos = self.post_json('ferreteria:api-preventa', {'items': [{'id': self.producto.pk, 'cantidad': 1}]}).json()
+        self.assertIn('<svg', datos['qr_svg'])
+        self.assertIn('<path', datos['qr_svg'])
+
     def test_preventa_rechaza_cantidad_mayor_al_stock(self):
         self.iniciar_sesion()
         res = self.post_json('ferreteria:api-preventa', {'items': [{'id': self.producto.pk, 'cantidad': 9}]})
         self.assertEqual(res.status_code, 409)
+        self.assertFalse(Preventa.objects.exists())
 
     def test_api_exige_token_csrf(self):
         cliente = Client(enforce_csrf_checks=True)

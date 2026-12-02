@@ -72,7 +72,9 @@ instalarla como PWA completa (con service worker) en `localhost` o con HTTPS.
 
 - La API usa la misma sesión de Django que el sitio web y exige el token CSRF en los POST.
 - Sin señal, la app muestra la última copia del catálogo y guarda los ajustes en cola; al volver la conexión los envía.
-- La preventa valida el stock y calcula subtotal, IVA (19 %) y total en el servidor. Todavía no se guarda en la base.
+- La preventa valida el stock, calcula subtotal, IVA (19 %) y total en el servidor y se guarda con un folio correlativo.
+  El comprobante trae un código QR con el folio. En caja se busca en el panel de administración (Preventas) y se marca como pagada.
+  La preventa no descuenta stock.
 - Abierta como archivo (sin servidor), la app usa datos de demostración: así se generan los mockups (`mockups/generar_mockups.py`).
 
 ## Pruebas
@@ -86,7 +88,7 @@ python manage.py test apps.ferreteria.tests
 - CRUD de productos (con foto) y de categorías.
 - Búsqueda, filtro por categoría e indicadores de stock crítico y agotado.
 - Inicio de sesión obligatorio y panel de administración.
-- Aplicación móvil PWA: catálogo, ajuste de stock con modo sin conexión y preventa con folio.
+- Aplicación móvil PWA: catálogo, ajuste de stock con modo sin conexión y preventa guardada con folio y código QR.
 
 ## Cambios
 

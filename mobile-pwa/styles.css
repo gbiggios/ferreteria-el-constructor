@@ -797,3 +797,9 @@ body {
 .login-msg:empty {
   display: none;
 }
+
+#confirmation-qr svg {
+  width: 120px;
+  height: 120px;
+  display: block;
+}
