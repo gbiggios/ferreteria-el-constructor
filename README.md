@@ -103,6 +103,8 @@ cd android
 ```
 
 - iOS: `npm run abrir:ios` abre el proyecto en Xcode (requiere macOS). El proyecto usa Swift Package Manager.
+- GitHub Actions (`.github/workflows/apps-nativas.yml`) compila el APK y la app iOS (simulador, sin firma, en un runner macOS)
+  en cada cambio de `mobile-pwa/` o `mobile-app/`; los binarios quedan como artefactos del run.
 - Íconos y pantalla de inicio: `python generar_iconos.py` los genera desde `mobile-pwa/icon-512.png`.
 - La app inicia sesión con el encabezado `X-Cliente-App` y recibe un token que envía como `Authorization: Bearer`.
   Las peticiones salen por la capa HTTP nativa de Capacitor (`CapacitorHttp`), por lo que la API no necesita abrir CORS.
