@@ -1,11 +1,15 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth import authenticate, login, logout
 from django.db.models import Q, Count, ProtectedError
 from django.utils.http import url_has_allowed_host_and_scheme
-from .models import Producto, Categoria, STOCK_CRITICO
+from django.views.decorators.http import require_POST
+from .models import CobroInvalido, Preventa, Producto, Categoria, STOCK_CRITICO
 from .forms import ProductoForm, LoginForm, CategoriaForm
+from .roles import ROL_BODEGA, ROL_CAJA, rol_requerido, tiene_rol
 
 
 def log_in(request):
@@ -87,7 +91,7 @@ def producto_detail(request, pk):
     return render(request, 'ferreteria/detail.html', {'producto': producto})
 
 
-@login_required
+@rol_requerido(ROL_BODEGA)
 def producto_create(request):
     form = ProductoForm(request.POST or None, request.FILES or None)
     if request.method == 'POST':
@@ -103,7 +107,7 @@ def producto_create(request):
     })
 
 
-@login_required
+@rol_requerido(ROL_BODEGA)
 def producto_update(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
     form = ProductoForm(request.POST or None, request.FILES or None, instance=producto)
@@ -121,7 +125,7 @@ def producto_update(request, pk):
     })
 
 
-@login_required
+@rol_requerido(ROL_BODEGA)
 def producto_delete(request, pk):
     producto = get_object_or_404(Producto, pk=pk)
     if request.method == 'POST':
@@ -136,6 +140,9 @@ def categoria_list(request):
     categorias = Categoria.objects.annotate(total_prod=Count('productos')).order_by('nombre')
     form = CategoriaForm(request.POST or None)
     if request.method == 'POST':
+        # Todos ven las categorías; registrar una nueva es tarea de bodega
+        if not tiene_rol(request.user, ROL_BODEGA):
+            raise PermissionDenied('Registrar categorías requiere el perfil Bodega.')
         if form.is_valid():
             categoria = form.save()
             messages.success(request, f'Categoría "{categoria.nombre}" registrada correctamente.')
@@ -156,7 +163,7 @@ def categoria_detail(request, pk):
     })
 
 
-@login_required
+@rol_requerido(ROL_BODEGA)
 def categoria_update(request, pk):
     categoria = get_object_or_404(Categoria, pk=pk)
     form = CategoriaForm(request.POST or None, instance=categoria)
@@ -172,7 +179,7 @@ def categoria_update(request, pk):
     })
 
 
-@login_required
+@rol_requerido(ROL_BODEGA)
 def categoria_delete(request, pk):
     categoria = get_object_or_404(Categoria.objects.annotate(total_prod=Count('productos')), pk=pk)
     if request.method == 'POST':
@@ -184,3 +191,52 @@ def categoria_delete(request, pk):
             # on_delete=PROTECT: una categoría con insumos no se puede borrar
             messages.error(request, 'No se puede eliminar: la categoría todavía tiene insumos asociados.')
     return render(request, 'ferreteria/category/category_confirm_delete.html', {'categoria': categoria})
+
+
+def normalizar_folio(texto):
+    """Acepta el folio como lo escriba o lo lea el lector de QR: 'PRE-00012', '#pre-00012' o '12'."""
+    texto = texto.strip().lstrip('#').upper()
+    if texto.isdigit():
+        return f'PRE-{int(texto):05d}'
+    return texto
+
+
+@rol_requerido(ROL_CAJA)
+def caja(request):
+    """
+    Caja (ES4): busca la preventa por folio (escrito o leído desde el QR del comprobante) y la cobra.
+    Un lector de QR USB funciona como teclado: escribe el folio en el buscador y envía el formulario.
+    """
+    folio = normalizar_folio(request.GET.get('folio', ''))
+    venta = None
+    if folio:
+        venta = (Preventa.objects.select_related('vendedor', 'cajero')
+                 .prefetch_related('items__producto').filter(folio=folio).first())
+        if venta is None:
+            messages.error(request, f'No existe una preventa con folio {folio}.')
+    pendientes = Preventa.objects.filter(estado='pendiente').select_related('vendedor')[:15]
+    return render(request, 'ferreteria/caja.html', {'folio': folio, 'venta': venta, 'pendientes': pendientes})
+
+
+@require_POST
+@rol_requerido(ROL_CAJA)
+def caja_cobrar(request, pk):
+    venta = get_object_or_404(Preventa, pk=pk)
+    try:
+        venta.pagar(request.user)
+        messages.success(request, f'Preventa {venta.folio} pagada. El stock se descontó del inventario.')
+    except CobroInvalido as error:
+        messages.error(request, str(error))
+    return redirect(f"{reverse('ferreteria:caja')}?folio={venta.folio}")
+
+
+@require_POST
+@rol_requerido(ROL_CAJA)
+def caja_anular(request, pk):
+    venta = get_object_or_404(Preventa, pk=pk)
+    try:
+        venta.anular(request.user)
+        messages.info(request, f'Preventa {venta.folio} anulada.')
+    except CobroInvalido as error:
+        messages.error(request, str(error))
+    return redirect(f"{reverse('ferreteria:caja')}?folio={venta.folio}")

@@ -1,24 +1,70 @@
 """
-API REST (JSON) que consume la aplicación móvil PWA (ES3).
-Usa la misma sesión de Django que el sitio web: el móvil inicia sesión en /api/v1/sesion/
-y luego envía la cookie de sesión y el token CSRF en cada petición que modifica datos.
+API REST (JSON) que consumen la PWA (ES3) y la app híbrida Android/iOS hecha con Capacitor (ES4).
+Acepta dos formas de autenticarse:
+- PWA en el navegador (/movil/): la misma cookie de sesión que el sitio web, más el token CSRF en cada POST.
+- App nativa: inicia sesión con el encabezado X-Cliente-App, recibe un token y lo envía como
+  "Authorization: Bearer <token>". El token es la clave de la sesión de Django: vence como la sesión
+  y cerrar sesión lo invalida.
 """
 import json
 from functools import wraps
+from importlib import import_module
 
 import qrcode
 import qrcode.image.svg
 
-from django.contrib.auth import authenticate, login, logout
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user, login, logout
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
-from django.views.decorators.csrf import ensure_csrf_cookie
+from django.middleware.csrf import CsrfViewMiddleware
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from .models import Categoria, Preventa, PreventaItem, Producto
+from .roles import ROL_BODEGA, ROL_MESON, api_rol_requerido, roles_de
 
 IVA = 0.19
+
+# Encabezado con el que la app nativa pide un token al iniciar sesión
+ENCABEZADO_APP = 'X-Cliente-App'
+SessionStore = import_module(settings.SESSION_ENGINE).SessionStore
+
+
+def token_de(request):
+    auth = request.headers.get('Authorization', '')
+    return auth[7:].strip() if auth.startswith('Bearer ') else ''
+
+
+class _VerificadorCsrf(CsrfViewMiddleware):
+    """El chequeo CSRF de Django, pero devuelve el motivo del rechazo en vez de una página HTML."""
+
+    def _reject(self, request, reason):
+        return reason
+
+
+def api_vista(vista):
+    """
+    Autenticación común de la API. Con "Authorization: Bearer <token>" carga la sesión de ese token;
+    sin él, usa la cookie y exige el token CSRF en los POST/DELETE, igual que el sitio web.
+    Las peticiones con Authorization o X-Cliente-App no necesitan CSRF: un sitio ajeno no puede enviar
+    esos encabezados desde el navegador de la víctima sin un permiso CORS que esta API no entrega.
+    """
+    @csrf_exempt
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        token = token_de(request)
+        if token:
+            request.session = SessionStore(session_key=token)
+            request.user = get_user(request)
+        elif ENCABEZADO_APP not in request.headers:
+            verificador = _VerificadorCsrf(lambda r: None)
+            verificador.process_request(request)
+            if verificador.process_view(request, None, (), {}):
+                return JsonResponse({'status': 'error', 'message': 'Token CSRF inválido o ausente.'}, status=403)
+        return vista(request, *args, **kwargs)
+    return envoltura
 
 
 def api_login_required(vista):
@@ -57,13 +103,18 @@ def producto_a_dict(p):
 
 
 def usuario_a_dict(user):
-    return {'username': user.username, 'nombre': user.get_full_name() or user.username}
+    # Los perfiles le dicen a la app qué botones mostrar; la API igual los verifica en cada acción
+    return {'username': user.username, 'nombre': user.get_full_name() or user.username, 'roles': roles_de(user)}
 
 
+@api_vista
 @ensure_csrf_cookie
 @require_http_methods(['GET', 'POST', 'DELETE'])
 def sesion(request):
-    """GET: estado de la sesión (y entrega la cookie CSRF). POST: iniciar sesión. DELETE: cerrar sesión."""
+    """
+    GET: estado de la sesión (y entrega la cookie CSRF). POST: iniciar sesión. DELETE: cerrar sesión.
+    Si el login trae el encabezado X-Cliente-App, la respuesta incluye el token para la app nativa.
+    """
     if request.method == 'GET':
         if request.user.is_authenticated:
             return JsonResponse({'status': 'ok', 'autenticado': True, 'usuario': usuario_a_dict(request.user)})
@@ -80,9 +131,14 @@ def sesion(request):
     if user is None or not user.is_active:
         return JsonResponse({'status': 'error', 'message': 'Credenciales inválidas.'}, status=401)
     login(request, user)
-    return JsonResponse({'status': 'ok', 'autenticado': True, 'usuario': usuario_a_dict(user)})
+    respuesta = {'status': 'ok', 'autenticado': True, 'usuario': usuario_a_dict(user)}
+    if ENCABEZADO_APP in request.headers:
+        request.session.save()  # la clave de sesión existe recién al guardarla
+        respuesta['token'] = request.session.session_key
+    return JsonResponse(respuesta)
 
 
+@api_vista
 @require_GET
 @api_login_required
 def producto_list(request):
@@ -108,6 +164,7 @@ def producto_list(request):
     })
 
 
+@api_vista
 @require_GET
 @api_login_required
 def producto_detail(request, pk):
@@ -118,8 +175,10 @@ def producto_detail(request, pk):
     return JsonResponse({'status': 'ok', 'producto': producto_a_dict(p)})
 
 
+@api_vista
 @require_POST
 @api_login_required
+@api_rol_requerido(ROL_BODEGA)
 def ajuste_stock(request, pk):
     """Ajuste de inventario desde bodega: {"nuevo_stock": n} (conteo físico) o {"delta": n} (ingreso o merma)."""
     datos = leer_json(request)
@@ -153,8 +212,10 @@ def qr_svg(texto):
     return imagen.to_string(encoding='unicode')
 
 
+@api_vista
 @require_POST
 @api_login_required
+@api_rol_requerido(ROL_MESON)
 def preventa(request):
     """
     Preventa de mesón: {"items": [{"id": 1, "cantidad": 2}, ...]}.

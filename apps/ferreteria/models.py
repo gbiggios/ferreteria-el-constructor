@@ -1,7 +1,8 @@
 from django.conf import settings
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.urls import reverse_lazy
+from django.utils import timezone
 
 # Regla de negocio del stock: con 0 unidades el insumo está agotado y con STOCK_CRITICO o menos, crítico.
 # Es el único lugar donde se define el umbral; lo usan Producto.estado_stock, ProductoQuerySet y las plantillas.
@@ -114,6 +115,9 @@ class Preventa(BaseModel):
     iva = models.PositiveIntegerField(verbose_name='IVA 19% ($ CLP)')
     total = models.PositiveIntegerField(verbose_name='Total ($ CLP)')
     estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente', verbose_name='Estado')
+    cajero = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='cobros', verbose_name='Cajero')
+    fecha_cierre = models.DateTimeField(null=True, blank=True, verbose_name='Fecha de pago o anulación')
 
     class Meta:
         verbose_name = 'Preventa'
@@ -122,6 +126,50 @@ class Preventa(BaseModel):
 
     def __str__(self):
         return self.folio or f'Preventa {self.pk}'
+
+    def pagar(self, cajero):
+        """
+        Cobro en caja (ES4): descuenta el stock de cada línea y marca la preventa como pagada, todo o nada.
+        Bloquea la preventa y los productos (select_for_update) para que dos cajas no cobren lo mismo
+        ni dejen el stock negativo. Lanza CobroInvalido si ya no está pendiente o si falta stock.
+        """
+        with transaction.atomic():
+            venta = Preventa.objects.select_for_update().get(pk=self.pk)
+            if venta.estado != 'pendiente':
+                raise CobroInvalido(f'La preventa {venta.folio} ya está {venta.get_estado_display().lower()}.')
+
+            # Una preventa puede traer el mismo producto en dos líneas: se suma por producto
+            pedido = {}
+            for item in venta.items.all():
+                pedido[item.producto_id] = pedido.get(item.producto_id, 0) + item.cantidad
+            productos = Producto.objects.select_for_update().in_bulk(list(pedido))
+            for pk, cantidad in pedido.items():
+                if cantidad > productos[pk].stock:
+                    p = productos[pk]
+                    raise CobroInvalido(f'Stock insuficiente de {p.nombre}: la preventa pide {cantidad} '
+                                        f'y quedan {p.stock}. Debe anularse o rehacerse en el mesón.')
+            for pk, cantidad in pedido.items():
+                p = productos[pk]
+                p.stock -= cantidad
+                p.save(update_fields=['stock', 'updated'])
+
+            venta.estado, venta.cajero, venta.fecha_cierre = 'pagada', cajero, timezone.now()
+            venta.save(update_fields=['estado', 'cajero', 'fecha_cierre', 'updated'])
+        self.refresh_from_db()
+
+    def anular(self, cajero):
+        """Anula una preventa pendiente. No toca el stock, porque la preventa nunca lo descontó."""
+        with transaction.atomic():
+            venta = Preventa.objects.select_for_update().get(pk=self.pk)
+            if venta.estado != 'pendiente':
+                raise CobroInvalido(f'La preventa {venta.folio} ya está {venta.get_estado_display().lower()}.')
+            venta.estado, venta.cajero, venta.fecha_cierre = 'anulada', cajero, timezone.now()
+            venta.save(update_fields=['estado', 'cajero', 'fecha_cierre', 'updated'])
+        self.refresh_from_db()
+
+
+class CobroInvalido(Exception):
+    """La preventa no se puede pagar o anular (ya cerrada o sin stock suficiente)."""
 
 
 class PreventaItem(models.Model):

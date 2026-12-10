@@ -1,0 +1,78 @@
+{% extends 'ferreteria/fragments/base.html' %}
+{% load ferreteria_extras %}
+
+{% block title %}Caja - El Constructor{% endblock %}
+
+{% block main-content %}
+    <div class="migas"><a href="{% url 'ferreteria:home' %}">Inicio</a> › Caja</div>
+    <h1 class="titulo-pagina">Caja</h1>
+    <p class="bajada">Escanee el código QR del comprobante o escriba el folio de la preventa. Al registrar el pago se descuenta el stock.</p>
+
+    <div class="columnas-7-5">
+        <div>
+            <form class="tarjeta buscador-folio" method="get" action="{% url 'ferreteria:caja' %}">
+                <label class="dato-etiqueta" for="folio">Folio de la preventa</label>
+                <div class="buscador">
+                    <input type="text" id="folio" name="folio" value="{{ folio }}" placeholder="PRE-00001" autofocus autocomplete="off">
+                    <button type="submit" aria-label="Buscar preventa">{% include 'ferreteria/fragments/icono.html' with nombre='buscar' %}</button>
+                </div>
+            </form>
+
+            {% if venta %}
+                <div class="tarjeta" style="margin-top: 18px;">
+                    <div class="tabla-cabecera">
+                        <div>
+                            <div class="dato-etiqueta">Preventa</div>
+                            <div class="precio-grande">{{ venta.folio }}</div>
+                        </div>
+                        <span class="estado-preventa estado-{{ venta.estado }}">{{ venta.get_estado_display }}</span>
+                    </div>
+                    <p class="producto-meta">
+                        Armada por {{ venta.vendedor.username|default:'—' }} el {{ venta.created|date:"d/m/Y H:i" }}
+                        {% if venta.fecha_cierre %}· {{ venta.get_estado_display }} por {{ venta.cajero.username|default:'—' }} el {{ venta.fecha_cierre|date:"d/m/Y H:i" }}{% endif %}
+                    </p>
+                    <table class="tabla">
+                        <thead><tr><th>Insumo</th><th>Cantidad</th><th>Stock actual</th><th style="text-align: right;">Total</th></tr></thead>
+                        <tbody>
+                            {% for item in venta.items.all %}
+                                <tr>
+                                    <td><div class="producto-nombre">{{ item.producto.nombre }}</div><div class="producto-meta">{{ item.producto.codigo }} · {{ item.precio_unitario|clp }} c/u</div></td>
+                                    <td>{{ item.cantidad }}</td>
+                                    <td>{{ item.producto.stock }}</td>
+                                    <td style="text-align: right;">{{ item.total|clp }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <div class="resumen">
+                        <div class="resumen-fila"><span>Subtotal neto</span><span>{{ venta.subtotal|clp }}</span></div>
+                        <div class="resumen-fila"><span>IVA (19 %)</span><span>{{ venta.iva|clp }}</span></div>
+                        <div class="resumen-fila"><strong>Total a pagar</strong><strong>{{ venta.total|clp }}</strong></div>
+                    </div>
+                    {% if venta.estado == 'pendiente' %}
+                        <div class="pie-formulario">
+                            <form method="post" action="{% url 'ferreteria:caja-anular' venta.pk %}">{% csrf_token %}
+                                <button type="submit" class="boton boton-borde">Anular</button>
+                            </form>
+                            <form method="post" action="{% url 'ferreteria:caja-cobrar' venta.pk %}">{% csrf_token %}
+                                <button type="submit" class="boton boton-rojo">{% include 'ferreteria/fragments/icono.html' with nombre='check' %}Registrar pago</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="tarjeta">
+            <div class="dato-etiqueta" style="margin-bottom: 8px;">Preventas pendientes de pago</div>
+            {% for p in pendientes %}
+                <a class="fila-pendiente" href="?folio={{ p.folio }}">
+                    <span><strong>{{ p.folio }}</strong><br><span class="producto-meta">{{ p.vendedor.username|default:'—' }} · {{ p.created|date:"H:i" }}</span></span>
+                    <span>{{ p.total|clp }}</span>
+                </a>
+            {% empty %}
+                <p class="producto-meta">No hay preventas pendientes.</p>
+            {% endfor %}
+        </div>
+    </div>
+{% endblock %}

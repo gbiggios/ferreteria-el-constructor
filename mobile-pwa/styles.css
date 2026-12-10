@@ -803,3 +803,24 @@ body {
   height: 120px;
   display: block;
 }
+
+/* Perfiles (ES4): lo que el perfil del usuario no puede hacer no se muestra. La API igual lo rechaza (403). */
+.sin-perfil { display: none !important; }
+.enlace-salir { color: var(--rojo); font-weight: 600; cursor: pointer; }
+
+/* Uso real en un teléfono o dentro de la app nativa (ES4): sin el marco de mockup ni la barra de estado
+   simulada; la app ocupa la pantalla y respeta las zonas del sistema (notch, barra de gestos). */
+body.dispositivo { padding: 0; display: block; background: var(--tinta); }
+body.dispositivo .phone-wrapper {
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0;
+  box-shadow: none;
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  background: var(--tinta);
+}
+body.dispositivo .status-bar { display: none; }
+body.dispositivo .screen-container { background: var(--fondo); }
+

@@ -31,8 +31,10 @@
             <div class="dato-etiqueta">Precio de venta (IVA incluido)</div>
             <div class="precio-grande">{{ producto.precio|clp }}</div>
             <hr class="separador">
+            {% if request.user|tiene_rol:'Bodega' %}
             <a class="boton boton-rojo boton-ancho" href="{{ producto.get_edit_url }}">{% include 'ferreteria/fragments/icono.html' with nombre='editar' %}Editar o ajustar stock</a>
             <a class="boton boton-borde boton-ancho" href="{{ producto.get_delete_url }}" style="margin-top: 10px;">{% include 'ferreteria/fragments/icono.html' with nombre='borrar' %}Dar de baja</a>
+            {% endif %}
         </div>
     </div>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends 'ferreteria/fragments/base.html' %}
-{% load widget_tweaks %}
+{% load widget_tweaks ferreteria_extras %}
 
 {% block title %}Categorías - El Constructor{% endblock %}
 
@@ -23,8 +23,10 @@
                             <td>
                                 <div class="acciones">
                                     <a class="accion" href="{{ c.get_detail_url }}" title="Ver categoría">{% include 'ferreteria/fragments/icono.html' with nombre='ver' %}</a>
+                                    {% if request.user|tiene_rol:'Bodega' %}
                                     <a class="accion" href="{{ c.get_edit_url }}" title="Editar categoría">{% include 'ferreteria/fragments/icono.html' with nombre='editar' %}</a>
                                     <a class="accion accion-peligro" href="{{ c.get_delete_url }}" title="Eliminar categoría">{% include 'ferreteria/fragments/icono.html' with nombre='borrar' %}</a>
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -35,6 +37,7 @@
             </table>
         </div>
 
+        {% if request.user|tiene_rol:'Bodega' %}
         <div class="tarjeta">
             <h2>Nueva categoría</h2>
             <p class="nota">El nombre no puede repetirse.</p>
@@ -52,5 +55,11 @@
                 <button class="boton boton-rojo boton-ancho" type="submit" style="margin-top: 18px;">Registrar categoría</button>
             </form>
         </div>
+        {% else %}
+        <div class="tarjeta">
+            <h2>Nueva categoría</h2>
+            <p class="nota">Las categorías las registra el personal con perfil Bodega.</p>
+        </div>
+        {% endif %}
     </div>
 {% endblock %}

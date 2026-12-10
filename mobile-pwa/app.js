@@ -104,11 +104,19 @@ const PRODUCTOS_DEMO = [
   }
 ];
 
-// Con el servidor Django (http://.../movil/) la PWA usa la API real; abierta como archivo, usa los datos de demo.
-const API_BASE = location.protocol.startsWith("http") ? "/api/v1" : null;
+// Tres formas de correr el mismo código:
+// - App Android/iOS (Capacitor, ES4): la interfaz va dentro de la app y la API está en el servidor de la nube,
+//   cuya dirección deja mobile-app/preparar-www.mjs en window.EL_CONSTRUCTOR_SERVIDOR.
+// - PWA servida por Django (https://.../movil/): API en el mismo servidor.
+// - Abierta como archivo, sin servidor: datos de demostración (así se generan los mockups).
+const ES_APP_NATIVA = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const SERVIDOR = ES_APP_NATIVA ? (window.EL_CONSTRUCTOR_SERVIDOR || "") : "";
+const API_BASE = ES_APP_NATIVA ? SERVIDOR + "/api/v1" : (location.protocol.startsWith("http") ? "/api/v1" : null);
+const CLAVE_TOKEN = "ec-token";                   // token de sesión de la app nativa (no usa cookies)
 const CLAVE_CATALOGO = "ec-catalogo";             // última copia del catálogo, para consultar sin señal
 const CLAVE_PENDIENTES = "ec-ajustes-pendientes"; // ajustes hechos sin señal, por enviar
 const CLAVE_PREVENTAS = "ec-preventas-hoy";
+const CLAVE_USUARIO = "ec-usuario";               // último usuario: sin señal se trabaja con sus mismos perfiles
 
 // Estado global de la aplicación móvil
 const state = {
@@ -164,13 +172,19 @@ function leerCookie(nombre) {
 }
 
 async function api(ruta, opciones = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (ES_APP_NATIVA) {
+    // La app se identifica con su token; al iniciar sesión pide uno con X-Cliente-App
+    const token = leerLocal(CLAVE_TOKEN, "");
+    if (token) headers["Authorization"] = "Bearer " + token;
+    headers["X-Cliente-App"] = "capacitor";
+  } else {
+    headers["X-CSRFToken"] = leerCookie("csrftoken");
+  }
   const resp = await fetch(API_BASE + ruta, {
     method: opciones.method || "GET",
     credentials: "same-origin",
-    headers: {
-      "Content-Type": "application/json",
-      "X-CSRFToken": leerCookie("csrftoken")
-    },
+    headers,
     body: opciones.body ? JSON.stringify(opciones.body) : undefined
   });
   const datos = await resp.json().catch(() => ({}));
@@ -193,7 +207,7 @@ function desdeApi(p) {
     stock: p.stock,
     unidad: p.unidad_medida,
     ubicacion: p.ubicacion_bodega,
-    foto: p.imagen || `img/${p.codigo.toLowerCase()}.jpg`,
+    foto: p.imagen ? SERVIDOR + p.imagen : `img/${p.codigo.toLowerCase()}.jpg`,
     descripcion: p.descripcion
   };
 }
@@ -222,10 +236,15 @@ async function cargarCatalogo() {
 // Inicio de la aplicación y sesión
 // ---------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", async () => {
+  // El marco de teléfono es para los mockups; en un teléfono real o en la app nativa se usa la pantalla completa
+  if (!state.modoDemo && (ES_APP_NATIVA || matchMedia("(max-width: 520px)").matches)) {
+    document.body.classList.add("dispositivo");
+  }
   setupEventListeners();
   actualizarEstadoRed();
 
-  if ("serviceWorker" in navigator && API_BASE) {
+  // En la app nativa la interfaz ya viene instalada: el service worker solo hace falta en el navegador
+  if ("serviceWorker" in navigator && API_BASE && !ES_APP_NATIVA) {
     navigator.serviceWorker.register("./sw.js")
       .then((reg) => console.log("[PWA] Service Worker activo:", reg.scope))
       .catch((err) => console.warn("[PWA] Error:", err));
@@ -257,7 +276,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   } catch (err) {
     // Sin señal al abrir la app: si hay catálogo guardado, se puede consultar
     if (leerLocal(CLAVE_CATALOGO, null)) {
-      await entrar({ nombre: "Sin conexión" });
+      await entrar(leerLocal(CLAVE_USUARIO, { nombre: "Sin conexión", roles: [] }));
     } else {
       switchView("login");
       mostrarMensajeLogin("No hay conexión con el servidor.");
@@ -265,8 +284,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 });
 
+// Perfiles (ES4): Bodega ajusta stock, Mesón arma preventas. En modo demo se muestra todo para los mockups.
+function tieneRol(rol) {
+  return state.modoDemo || ((state.usuario && state.usuario.roles) || []).includes(rol);
+}
+
+function aplicarPerfiles() {
+  document.querySelectorAll("[data-rol]").forEach((el) => {
+    el.classList.toggle("sin-perfil", !tieneRol(el.dataset.rol));
+  });
+  const salir = document.getElementById("boton-salir");
+  if (salir) salir.style.display = state.modoDemo ? "none" : "";
+}
+
 async function entrar(usuario) {
   state.usuario = usuario;
+  if (usuario.roles) guardarLocal(CLAVE_USUARIO, usuario);
+  aplicarPerfiles();
   const nombre = document.getElementById("dash-nombre");
   if (nombre) nombre.textContent = usuario.nombre;
   const cabecera = document.getElementById("header-usuario");
@@ -299,11 +333,27 @@ async function iniciarSesion() {
   try {
     mostrarMensajeLogin("");
     const datos = await api("/sesion/", { method: "POST", body: { username, password } });
+    if (datos.token) guardarLocal(CLAVE_TOKEN, datos.token);
     document.getElementById("login-pass").value = "";
     await entrar(datos.usuario);
   } catch (err) {
     mostrarMensajeLogin(err.status === 401 ? "Usuario o contraseña incorrectos." : "No hay conexión con el servidor.");
   }
+}
+
+async function cerrarSesion() {
+  if (!confirm("¿Cerrar la sesión en este dispositivo?")) return;
+  try {
+    await api("/sesion/", { method: "DELETE" });
+  } catch (err) { /* sin señal: igual se limpia el dispositivo */ }
+  // El catálogo, el usuario y el carro guardados eran de esta sesión: el siguiente operario parte de cero
+  [CLAVE_USUARIO, CLAVE_CATALOGO, CLAVE_TOKEN].forEach((clave) => {
+    try { localStorage.removeItem(clave); } catch (e) { /* sin almacenamiento local */ }
+  });
+  state.usuario = null;
+  state.cart = [];
+  renderCart();
+  switchView("login");
 }
 
 function accesoPin() {

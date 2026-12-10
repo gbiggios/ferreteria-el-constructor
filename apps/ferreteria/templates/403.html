@@ -1,0 +1,12 @@
+{% extends 'ferreteria/fragments/base.html' %}
+
+{% block title %}Acceso restringido - El Constructor{% endblock %}
+
+{% block main-content %}
+    <div class="confirmacion tarjeta" style="margin-top: 30px;">
+        <div class="confirmacion-icono">{% include 'ferreteria/fragments/icono.html' with nombre='alerta' %}</div>
+        <h1 class="titulo-pagina">Acceso restringido</h1>
+        <p class="bajada">{{ exception|default:'Su perfil no permite realizar esta acción.' }}</p>
+        <a class="boton boton-rojo" href="{% url 'ferreteria:home' %}">Volver al catálogo</a>
+    </div>
+{% endblock %}

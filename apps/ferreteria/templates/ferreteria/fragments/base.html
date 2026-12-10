@@ -1,4 +1,4 @@
-{% load static %}<!DOCTYPE html>
+{% load static ferreteria_extras %}<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
@@ -6,7 +6,7 @@
     <title>{% block title %}El Constructor - Inventario{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'ferreteria/css/el-constructor.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'ferreteria/css/el-constructor.css' %}?v=8">
 </head>
 <body>
     <div class="barra-top">
@@ -38,7 +38,7 @@
                     <button type="submit" aria-label="Buscar">{% include 'ferreteria/fragments/icono.html' with nombre='buscar' %}</button>
                 </form>
                 <div class="usuario">Personal<strong>{{ request.user.username }}</strong></div>
-                <a class="boton boton-rojo" href="{% url 'ferreteria:producto-create' %}">{% include 'ferreteria/fragments/icono.html' with nombre='mas' %}Nuevo insumo</a>
+                {% if request.user|tiene_rol:'Bodega' %}<a class="boton boton-rojo" href="{% url 'ferreteria:producto-create' %}">{% include 'ferreteria/fragments/icono.html' with nombre='mas' %}Nuevo insumo</a>{% endif %}
             {% endif %}
         </div>
     </header>
@@ -49,7 +49,9 @@
                 {% with url=request.resolver_match.url_name %}
                     <a class="menu-categorias{% if 'category' in url %} activo{% endif %}" href="{% url 'ferreteria:category-list' %}">{% include 'ferreteria/fragments/icono.html' with nombre='menu' %}Todas las categorías</a>
                     <a href="{% url 'ferreteria:home' %}" class="{% if url == 'home' %}activo{% endif %}">Catálogo y stock</a>
-                    <a href="{% url 'ferreteria:producto-create' %}" class="{% if url == 'producto-create' %}activo{% endif %}">Registrar insumo</a>
+                    {% if request.user|tiene_rol:'Bodega' %}<a href="{% url 'ferreteria:producto-create' %}" class="{% if url == 'producto-create' %}activo{% endif %}">Registrar insumo</a>{% endif %}
+                    {% if request.user|tiene_rol:'Caja' %}<a href="{% url 'ferreteria:caja' %}" class="{% if 'caja' in url %}activo{% endif %}">Caja</a>{% endif %}
+                    <a href="/movil/">App móvil</a>
                 {% endwith %}
             </div>
         </nav>
@@ -78,7 +80,7 @@
     <footer class="pie">
         <div class="contenedor">
             <div><strong>El Constructor</strong>Ferretería y materiales de construcción</div>
-            <div class="derecha">Sistema de inventario · Incremento 1<br>Grupo 6 · APTC106 Taller de Desarrollo Web y Móvil</div>
+            <div class="derecha">Sistema de inventario · Versión 1.4 (ES4)<br>Grupo 6 · APTC106 Taller de Desarrollo Web y Móvil</div>
         </div>
     </footer>
 

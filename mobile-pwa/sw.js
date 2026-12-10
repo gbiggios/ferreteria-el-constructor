@@ -1,5 +1,5 @@
 // Service Worker - Ferretería El Constructor (PWA Offline First)
-const CACHE_NAME = "el-constructor-v1.2.0";
+const CACHE_NAME = "el-constructor-v1.4.0";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

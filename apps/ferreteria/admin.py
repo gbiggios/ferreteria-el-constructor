@@ -25,10 +25,10 @@ class PreventaItemInline(admin.TabularInline):
 
 @admin.register(Preventa)
 class PreventaAdmin(admin.ModelAdmin):
-    # En caja se busca la preventa por folio y se cambia su estado al pagarla o anularla
-    list_display = ('folio', 'vendedor', 'total', 'estado', 'created')
+    # Solo consulta: el pago y la anulación se hacen en /caja/, que descuenta el stock al cobrar.
+    # Cambiar el estado aquí se saltaría ese descuento, por eso es de solo lectura.
+    list_display = ('folio', 'vendedor', 'total', 'estado', 'cajero', 'created')
     list_filter = ('estado', 'created')
     search_fields = ('folio',)
-    list_editable = ('estado',)
-    readonly_fields = ('folio', 'vendedor', 'subtotal', 'iva', 'total', 'created')
+    readonly_fields = ('folio', 'vendedor', 'subtotal', 'iva', 'total', 'estado', 'cajero', 'fecha_cierre', 'created')
     inlines = [PreventaItemInline]

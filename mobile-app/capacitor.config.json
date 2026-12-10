@@ -1,0 +1,10 @@
+{
+  "appId": "cl.elconstructor.movil",
+  "appName": "El Constructor",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

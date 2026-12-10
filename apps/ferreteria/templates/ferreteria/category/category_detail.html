@@ -43,8 +43,10 @@
                 <div><div class="dato-etiqueta">Fecha de registro</div><div class="dato-valor">{{ categoria.created|date:"d/m/Y H:i" }}</div></div>
                 <div><div class="dato-etiqueta">Última actualización</div><div class="dato-valor">{{ categoria.updated|date:"d/m/Y H:i" }}</div></div>
             </div>
+            {% if request.user|tiene_rol:'Bodega' %}
             <a class="boton boton-rojo boton-ancho" href="{{ categoria.get_edit_url }}">{% include 'ferreteria/fragments/icono.html' with nombre='editar' %}Editar categoría</a>
             <a class="boton boton-borde boton-ancho" href="{{ categoria.get_delete_url }}" style="margin-top: 10px;">{% include 'ferreteria/fragments/icono.html' with nombre='borrar' %}Eliminar categoría</a>
+            {% endif %}
         </div>
     </div>
 {% endblock %}

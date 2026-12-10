@@ -5,17 +5,34 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "crud.settings")
 django.setup()
 
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from apps.ferreteria.models import Categoria, Producto
 
-# 1. Crear Superusuario / Administrador para pruebas
+# 1. Administrador. En producción la clave viene de SEED_ADMIN_PASSWORD (la genera deploy/pythonanywhere.sh)
+#    para no publicar en internet un superusuario con clave conocida.
+clave_admin = os.environ.get("SEED_ADMIN_PASSWORD", "admin123")
 if not User.objects.filter(username="admin").exists():
-    User.objects.create_superuser("admin", "admin@elconstructor.cl", "admin123")
-    print("Usuario admin creado exitosamente (admin / admin123).")
+    User.objects.create_superuser("admin", "admin@elconstructor.cl", clave_admin)
+    print("Usuario admin creado (todos los perfiles y panel de administración).")
 else:
     print("Usuario admin ya existe.")
 
-# 2. Categorías del Negocio Ferretero
+# 2. Un usuario de demostración por perfil (ES4). No son staff: no entran al panel de administración.
+#    Los grupos los crea la migración 0005.
+usuarios_demo = [
+    ("bodega", "Bodega", "Operario de Bodega"),
+    ("meson", "Mesón", "Vendedor de Mesón"),
+    ("caja", "Caja", "Cajero"),
+]
+for username, perfil, nombre in usuarios_demo:
+    user, creado = User.objects.get_or_create(username=username, defaults={"first_name": nombre})
+    if creado:
+        user.set_password(f"{username}2026")
+        user.save()
+        print(f"Usuario {username} creado (clave {username}2026, perfil {perfil}).")
+    user.groups.add(Group.objects.get(name=perfil))
+
+# 3. Categorías del Negocio Ferretero
 categorias_data = [
     {
         "nombre": "Herramientas y Maquinaria",
@@ -50,7 +67,7 @@ for c_data in categorias_data:
     if created:
         print(f"Categoría creada: {cat.nombre}")
 
-# 3. Productos representativos del caso "El Constructor"
+# 4. Productos representativos del caso "El Constructor"
 productos_data = [
     {
         "codigo": "POL-ES-01",

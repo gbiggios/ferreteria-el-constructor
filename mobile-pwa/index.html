@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>El Constructor - Extensión Móvil de Inventario</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
@@ -66,6 +66,7 @@
       </div>
       <div style="font-size: 11px; text-align: right; color: var(--gris);">
         Personal<br><strong id="header-usuario" style="color: var(--tinta);">gbiggio</strong>
+        <br><span id="boton-salir" class="enlace-salir" onclick="cerrarSesion()">Cerrar sesión</span>
       </div>
     </header>
 
@@ -211,14 +212,14 @@
             <div class="acceso-nombre">Consultar Stock</div>
           </div>
 
-          <div class="acceso-boton" onclick="abrirAjusteRapido()">
+          <div class="acceso-boton" data-rol="Bodega" onclick="abrirAjusteRapido()">
             <div class="acceso-icono-wrapper">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </div>
             <div class="acceso-nombre">Ajuste de Bodega</div>
           </div>
 
-          <div class="acceso-boton" onclick="switchView('preventa')">
+          <div class="acceso-boton" data-rol="Mesón" onclick="switchView('preventa')">
             <div class="acceso-icono-wrapper">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
             </div>
@@ -283,7 +284,7 @@
           </div>
 
           <!-- Módulo de Ajuste Rápido de Stock en Bodega -->
-          <div class="caja-ajuste-stock">
+          <div class="caja-ajuste-stock" data-rol="Bodega">
             <div style="font-size: 11.5px; font-weight: 700; color: var(--tinta); text-transform: uppercase;">
               Ajuste de Existencias Físicas
             </div>
@@ -301,7 +302,7 @@
             </button>
           </div>
 
-          <button class="boton-secundario" style="margin-top: 10px; width: 100%; padding: 11px;" onclick="addCurrentToCart()">
+          <button class="boton-secundario" data-rol="Mesón" style="margin-top: 10px; width: 100%; padding: 11px;" onclick="addCurrentToCart()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
             <span>Añadir a preventa en mesón</span>
           </button>
@@ -391,11 +392,11 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
         <span>Catálogo</span>
       </a>
-      <a class="nav-link" data-view="preventa">
+      <a class="nav-link" data-view="preventa" data-rol="Mesón">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
         <span>Preventa (<span id="cart-badge">3</span>)</span>
       </a>
-      <a class="nav-link" data-view="detalle">
+      <a class="nav-link" data-view="detalle" data-rol="Bodega">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
         <span>Ajuste</span>
       </a>

@@ -27,10 +27,18 @@ api_patterns = [
     path('preventa/', api.preventa, name='api-preventa'),
 ]
 
+# Caja: cobro de preventas con descuento de stock (ES4)
+caja_patterns = [
+    path('', views.caja, name='caja'),
+    path('<int:pk>/cobrar/', views.caja_cobrar, name='caja-cobrar'),
+    path('<int:pk>/anular/', views.caja_anular, name='caja-anular'),
+]
+
 urlpatterns = [
     path('', views.log_in, name='log-in'),
     path('logout/', views.log_out, name='log-out'),
     path('categorias/', include(categoria_patterns)),
     path('productos/', include(producto_patterns)),
+    path('caja/', include(caja_patterns)),
     path('api/v1/', include(api_patterns)),
 ]

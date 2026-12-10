@@ -224,6 +224,16 @@ main { flex: 1 0 auto; }
 .resumen div:last-child { border-bottom: none; }
 .resumen span { color: var(--gris); }
 
+/* Caja (ES4) */
+.buscador-folio .buscador { max-width: none; margin-top: 8px; }
+.estado-preventa { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; }
+.estado-pendiente { background: #ffedd5; color: var(--naranjo); }
+.estado-pagada { background: #dcfce7; color: var(--verde); }
+.estado-anulada { background: #f1f5f9; color: var(--gris); }
+.fila-pendiente { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--borde); color: var(--tinta); }
+.fila-pendiente:last-child { border-bottom: none; }
+.fila-pendiente:hover { color: var(--rojo); }
+
 /* Pie */
 .pie { background: var(--blanco); border-top: 1px solid var(--borde); margin-top: 40px; }
 .pie .contenedor { display: flex; justify-content: space-between; align-items: center; padding-top: 22px; padding-bottom: 22px; font-size: 13px; color: var(--gris); }

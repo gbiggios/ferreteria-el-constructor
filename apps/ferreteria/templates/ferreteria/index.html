@@ -39,13 +39,13 @@
                     {% if query %}Resultados para "{{ query }}" · <a href="{% url 'ferreteria:home' %}" style="color: var(--rojo);">Limpiar búsqueda</a>{% else %}Ordenado por última actualización{% endif %}
                 </p>
             </div>
-            <a class="boton boton-borde" href="{% url 'ferreteria:producto-create' %}">{% include 'ferreteria/fragments/icono.html' with nombre='mas' %}Registrar insumo</a>
+{% if request.user|tiene_rol:'Bodega' %}<a class="boton boton-borde" href="{% url 'ferreteria:producto-create' %}">{% include 'ferreteria/fragments/icono.html' with nombre='mas' %}Registrar insumo</a>{% endif %}
         </div>
 
         {% if not productos %}
             <div class="tabla-vacia">
                 <p>No se encontraron insumos con ese criterio.</p>
-                <a class="boton boton-rojo" href="{% url 'ferreteria:producto-create' %}">Registrar un insumo</a>
+                {% if request.user|tiene_rol:'Bodega' %}<a class="boton boton-rojo" href="{% url 'ferreteria:producto-create' %}">Registrar un insumo</a>{% endif %}
             </div>
         {% else %}
             <div class="tabla-contenedor">
@@ -79,8 +79,10 @@
                                 <td>
                                     <div class="acciones">
                                         <a class="accion" href="{{ p.get_detail_url }}" title="Ver ficha">{% include 'ferreteria/fragments/icono.html' with nombre='ver' %}</a>
+                                        {% if request.user|tiene_rol:'Bodega' %}
                                         <a class="accion" href="{{ p.get_edit_url }}" title="Editar o ajustar stock">{% include 'ferreteria/fragments/icono.html' with nombre='editar' %}</a>
                                         <a class="accion accion-peligro" href="{{ p.get_delete_url }}" title="Dar de baja">{% include 'ferreteria/fragments/icono.html' with nombre='borrar' %}</a>
+                                        {% endif %}
                                     </div>
                                 </td>
                             </tr>

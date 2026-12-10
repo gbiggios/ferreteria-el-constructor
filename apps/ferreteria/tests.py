@@ -5,13 +5,14 @@ import tempfile
 
 from PIL import Image
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import ProtectedError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from .models import Categoria, Preventa, Producto, STOCK_CRITICO
+from .models import Categoria, CobroInvalido, Preventa, PreventaItem, Producto, STOCK_CRITICO
+from .roles import ROL_BODEGA, ROL_CAJA, ROL_MESON
 
 
 MEDIA_PRUEBAS = tempfile.mkdtemp()
@@ -28,6 +29,8 @@ class FerreteriaTestCase(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user('vendedor', password='clave-segura-123')
+        # El CRUD de insumos y categorías es tarea del perfil Bodega (ES4)
+        self.user.groups.add(Group.objects.get(name=ROL_BODEGA))
         self.categoria = Categoria.objects.create(nombre='Materiales Básicos')
         self.producto = Producto.objects.create(
             codigo='CEM-25', nombre='Cemento Especial 25 kg', categoria=self.categoria,
@@ -307,7 +310,9 @@ class ApiMovilTestCase(TestCase):
     """Pruebas de la API JSON que consume la PWA móvil (ES3)."""
 
     def setUp(self):
-        User.objects.create_user('bodega', password='clave-segura-123')
+        usuario = User.objects.create_user('bodega', password='clave-segura-123')
+        # Este usuario tiene los dos perfiles que usa la app: ajustar stock (Bodega) y armar preventas (Mesón)
+        usuario.groups.add(*Group.objects.filter(name__in=[ROL_BODEGA, ROL_MESON]))
         categoria = Categoria.objects.create(nombre='Herramientas')
         self.producto = Producto.objects.create(
             codigo='HER-TAL-18V', nombre='Taladro 18V', categoria=categoria,
@@ -389,3 +394,222 @@ class ApiMovilTestCase(TestCase):
         cliente.login(username='bodega', password='clave-segura-123')
         res = self.post_json('ferreteria:api-ajuste-stock', {'nuevo_stock': 1}, self.producto.pk, client=cliente)
         self.assertEqual(res.status_code, 403)
+
+    def test_sesion_informa_los_perfiles(self):
+        self.assertEqual(sorted(self.iniciar_sesion().json()['usuario']['roles']), sorted([ROL_BODEGA, ROL_MESON]))
+
+
+def crear_usuario(nombre, *perfiles):
+    usuario = User.objects.create_user(nombre, password='clave-segura-123')
+    usuario.groups.add(*Group.objects.filter(name__in=perfiles))
+    return usuario
+
+
+class PerfilesTestCase(TestCase):
+    """Perfiles del personal (ES4): cada acción la hace solo el perfil que corresponde."""
+
+    def setUp(self):
+        self.categoria = Categoria.objects.create(nombre='Herramientas')
+        self.producto = Producto.objects.create(
+            codigo='HER-01', nombre='Martillo', categoria=self.categoria, descripcion='Martillo', precio=5000, stock=20,
+        )
+
+    def post_json(self, nombre, datos, *args):
+        return self.client.post(reverse(nombre, args=args), json.dumps(datos), content_type='application/json')
+
+    def test_los_perfiles_existen_tras_migrar(self):
+        self.assertEqual(set(Group.objects.values_list('name', flat=True)), {ROL_BODEGA, ROL_MESON, ROL_CAJA})
+
+    def test_meson_no_puede_ajustar_stock_por_api(self):
+        crear_usuario('meson', ROL_MESON)
+        self.client.login(username='meson', password='clave-segura-123')
+        res = self.post_json('ferreteria:api-ajuste-stock', {'nuevo_stock': 1}, self.producto.pk)
+        self.assertEqual(res.status_code, 403)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 20)
+
+    def test_bodega_no_puede_armar_preventas(self):
+        crear_usuario('bodega', ROL_BODEGA)
+        self.client.login(username='bodega', password='clave-segura-123')
+        res = self.post_json('ferreteria:api-preventa', {'items': [{'id': self.producto.pk, 'cantidad': 1}]})
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(Preventa.objects.exists())
+
+    def test_sin_perfil_ve_el_catalogo_pero_no_edita(self):
+        crear_usuario('visita')
+        self.client.login(username='visita', password='clave-segura-123')
+        res = self.client.get(reverse('ferreteria:home'))
+        self.assertContains(res, 'Martillo')
+        self.assertNotContains(res, reverse('ferreteria:producto-create'))
+        self.assertEqual(self.client.get(reverse('ferreteria:producto-create')).status_code, 403)
+        self.assertEqual(self.client.post(reverse('ferreteria:producto-delete', args=[self.producto.pk])).status_code, 403)
+        self.assertTrue(Producto.objects.filter(pk=self.producto.pk).exists())
+
+    def test_solo_bodega_registra_categorias(self):
+        crear_usuario('caja', ROL_CAJA)
+        self.client.login(username='caja', password='clave-segura-123')
+        res = self.client.post(reverse('ferreteria:category-list'), {'nombre': 'Jardín', 'descripcion': ''})
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(Categoria.objects.filter(nombre='Jardín').exists())
+
+    def test_el_superusuario_tiene_todos_los_perfiles(self):
+        User.objects.create_superuser('admin', password='clave-segura-123')
+        self.client.login(username='admin', password='clave-segura-123')
+        self.assertEqual(self.client.get(reverse('ferreteria:caja')).status_code, 200)
+        self.assertEqual(self.client.get(reverse('ferreteria:producto-create')).status_code, 200)
+
+
+class CajaTestCase(TestCase):
+    """Cobro de preventas en caja (ES4): al pagar se descuenta el stock, todo o nada."""
+
+    def setUp(self):
+        self.cajero = crear_usuario('caja', ROL_CAJA)
+        self.vendedor = crear_usuario('meson', ROL_MESON)
+        categoria = Categoria.objects.create(nombre='Materiales')
+        self.cemento = Producto.objects.create(
+            codigo='CEM-25', nombre='Cemento', categoria=categoria, descripcion='Saco', precio=6000, stock=10,
+        )
+        self.arena = Producto.objects.create(
+            codigo='ARE-25', nombre='Arena', categoria=categoria, descripcion='Saco', precio=2000, stock=5,
+        )
+        self.venta = self.crear_preventa([(self.cemento, 4), (self.arena, 2)])
+
+    def crear_preventa(self, lineas):
+        subtotal = sum(p.precio * c for p, c in lineas)
+        venta = Preventa.objects.create(vendedor=self.vendedor, subtotal=subtotal, iva=round(subtotal * 0.19),
+                                        total=subtotal + round(subtotal * 0.19))
+        venta.folio = f'PRE-{venta.pk:05d}'
+        venta.save()
+        for p, c in lineas:
+            PreventaItem.objects.create(preventa=venta, producto=p, cantidad=c, precio_unitario=p.precio)
+        return venta
+
+    def stock(self, producto):
+        producto.refresh_from_db()
+        return producto.stock
+
+    def test_pagar_descuenta_stock_y_registra_cajero(self):
+        self.venta.pagar(self.cajero)
+        self.assertEqual((self.stock(self.cemento), self.stock(self.arena)), (6, 3))
+        self.assertEqual((self.venta.estado, self.venta.cajero), ('pagada', self.cajero))
+        self.assertIsNotNone(self.venta.fecha_cierre)
+
+    def test_no_se_puede_pagar_dos_veces(self):
+        self.venta.pagar(self.cajero)
+        with self.assertRaises(CobroInvalido):
+            self.venta.pagar(self.cajero)
+        self.assertEqual(self.stock(self.cemento), 6)
+
+    def test_sin_stock_suficiente_no_descuenta_nada(self):
+        # Entre la preventa y el pago, bodega registró una merma de arena
+        Producto.objects.filter(pk=self.arena.pk).update(stock=1)
+        with self.assertRaises(CobroInvalido):
+            self.venta.pagar(self.cajero)
+        self.assertEqual((self.stock(self.cemento), self.stock(self.arena)), (10, 1))
+        self.venta.refresh_from_db()
+        self.assertEqual(self.venta.estado, 'pendiente')
+
+    def test_lineas_repetidas_del_mismo_producto_se_suman(self):
+        venta = self.crear_preventa([(self.arena, 3), (self.arena, 3)])
+        with self.assertRaises(CobroInvalido):
+            venta.pagar(self.cajero)
+        self.assertEqual(self.stock(self.arena), 5)
+
+    def test_anular_no_toca_el_stock(self):
+        self.venta.anular(self.cajero)
+        self.assertEqual(self.venta.estado, 'anulada')
+        self.assertEqual(self.stock(self.cemento), 10)
+        with self.assertRaises(CobroInvalido):
+            self.venta.pagar(self.cajero)
+
+    def test_caja_busca_por_folio_o_por_numero(self):
+        self.client.login(username='caja', password='clave-segura-123')
+        res = self.client.get(reverse('ferreteria:caja'), {'folio': str(self.venta.pk)})
+        self.assertContains(res, self.venta.folio)
+        self.assertContains(res, 'Registrar pago')
+        res = self.client.get(reverse('ferreteria:caja'), {'folio': '#' + self.venta.folio.lower()})
+        self.assertEqual(res.context['venta'], self.venta)
+
+    def test_cobro_desde_la_vista_web(self):
+        self.client.login(username='caja', password='clave-segura-123')
+        res = self.client.post(reverse('ferreteria:caja-cobrar', args=[self.venta.pk]))
+        self.assertRedirects(res, f"{reverse('ferreteria:caja')}?folio={self.venta.folio}")
+        self.assertEqual(self.stock(self.cemento), 6)
+
+    def test_cobro_rechazado_muestra_el_motivo(self):
+        Producto.objects.filter(pk=self.cemento.pk).update(stock=0)
+        self.client.login(username='caja', password='clave-segura-123')
+        res = self.client.post(reverse('ferreteria:caja-cobrar', args=[self.venta.pk]), follow=True)
+        self.assertContains(res, 'Stock insuficiente de Cemento')
+
+    def test_mesón_no_puede_cobrar(self):
+        self.client.login(username='meson', password='clave-segura-123')
+        self.assertEqual(self.client.get(reverse('ferreteria:caja')).status_code, 403)
+        self.assertEqual(self.client.post(reverse('ferreteria:caja-cobrar', args=[self.venta.pk])).status_code, 403)
+        self.assertEqual(self.stock(self.cemento), 10)
+
+    def test_preventa_por_api_y_cobro_en_caja_de_punta_a_punta(self):
+        self.client.login(username='meson', password='clave-segura-123')
+        res = self.client.post(reverse('ferreteria:api-preventa'),
+                               json.dumps({'items': [{'id': self.cemento.pk, 'cantidad': 3}]}),
+                               content_type='application/json')
+        folio = res.json()['folio']
+        self.assertEqual(self.stock(self.cemento), 10)
+        self.client.login(username='caja', password='clave-segura-123')
+        venta = self.client.get(reverse('ferreteria:caja'), {'folio': folio}).context['venta']
+        self.client.post(reverse('ferreteria:caja-cobrar', args=[venta.pk]))
+        self.assertEqual(self.stock(self.cemento), 7)
+
+
+class TokenAppNativaTestCase(TestCase):
+    """Autenticación por token de la app Android/iOS (ES4): sin cookies ni token CSRF."""
+
+    def setUp(self):
+        crear_usuario('bodega', ROL_BODEGA)
+        categoria = Categoria.objects.create(nombre='Herramientas')
+        self.producto = Producto.objects.create(
+            codigo='HER-01', nombre='Martillo', categoria=categoria, descripcion='Martillo', precio=5000, stock=20,
+        )
+        self.app = Client(enforce_csrf_checks=True)  # como la app: nunca envía token CSRF
+
+    def login_app(self, clave='clave-segura-123'):
+        return self.app.post(reverse('ferreteria:api-sesion'), json.dumps({'username': 'bodega', 'password': clave}),
+                             content_type='application/json', headers={'X-Cliente-App': 'capacitor'})
+
+    def con_token(self, token):
+        return Client(enforce_csrf_checks=True, headers={'Authorization': f'Bearer {token}'})
+
+    def test_login_de_la_app_entrega_token(self):
+        datos = self.login_app().json()
+        self.assertTrue(datos['token'])
+        self.assertEqual(datos['usuario']['roles'], [ROL_BODEGA])
+
+    def test_login_del_navegador_no_entrega_token(self):
+        res = self.client.post(reverse('ferreteria:api-sesion'),
+                               json.dumps({'username': 'bodega', 'password': 'clave-segura-123'}),
+                               content_type='application/json')
+        self.assertNotIn('token', res.json())
+
+    def test_token_permite_leer_y_ajustar_sin_cookie_ni_csrf(self):
+        cliente = self.con_token(self.login_app().json()['token'])
+        self.assertEqual(cliente.get(reverse('ferreteria:api-producto-list')).json()['count'], 1)
+        res = cliente.post(reverse('ferreteria:api-ajuste-stock', args=[self.producto.pk]),
+                           json.dumps({'nuevo_stock': 7}), content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 7)
+
+    def test_token_inventado_responde_401(self):
+        res = self.con_token('no-existe').get(reverse('ferreteria:api-producto-list'))
+        self.assertEqual(res.status_code, 401)
+
+    def test_cerrar_sesion_invalida_el_token(self):
+        token = self.login_app().json()['token']
+        cliente = self.con_token(token)
+        cliente.delete(reverse('ferreteria:api-sesion'))
+        self.assertEqual(self.con_token(token).get(reverse('ferreteria:api-producto-list')).status_code, 401)
+
+    def test_login_fallido_de_la_app_no_entrega_token(self):
+        res = self.login_app('mala')
+        self.assertEqual(res.status_code, 401)
+        self.assertNotIn('token', res.json())

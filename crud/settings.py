@@ -8,13 +8,36 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# En producción la clave y el modo debug se definen por variables de entorno
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'ferreteria-el-constructor-secret-key-aptc106-unab-2026')
+# En producción la configuración vive en un archivo .env junto a manage.py (fuera de git).
+# Lo crea deploy/pythonanywhere.sh; las variables ya definidas en el entorno tienen prioridad.
+ARCHIVO_ENV = BASE_DIR / '.env'
+if ARCHIVO_ENV.exists():
+    for linea in ARCHIVO_ENV.read_text(encoding='utf-8').splitlines():
+        if '=' in linea and not linea.lstrip().startswith('#'):
+            clave, valor = linea.split('=', 1)
+            os.environ.setdefault(clave.strip(), valor.strip())
 
 DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
+# En desarrollo hay una clave por defecto; en producción (DEBUG=0) es obligatorio definirla
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'ferreteria-el-constructor-secret-key-aptc106-unab-2026' if DEBUG else '')
+if not SECRET_KEY:
+    raise RuntimeError('Falta DJANGO_SECRET_KEY: es obligatoria con DJANGO_DEBUG=0.')
+
 # Para probar la PWA desde un celular en la misma red: DJANGO_ALLOWED_HOSTS=127.0.0.1,localhost,192.168.x.x
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost').split(',')
+
+# Orígenes HTTPS desde los que se aceptan formularios y POST de la API (ej: https://usuario.pythonanywhere.com)
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if o]
+
+if not DEBUG:
+    # Producción detrás de HTTPS (ES4): cookies solo por HTTPS y redirección de http a https.
+    # PythonAnywhere termina el TLS en su proxy y avisa el esquema original en X-Forwarded-Proto.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 3600
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -29,6 +52,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # WhiteNoise sirve los estáticos (CSS, JS) en producción sin configurar un servidor web aparte
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -79,6 +104,10 @@ USE_TZ = True
 STATIC_URL = '/static/'
 # Los estáticos viven en apps/ferreteria/static/; los encuentra AppDirectoriesFinder (buscador por defecto de Django)
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+}
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
