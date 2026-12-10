@@ -5,7 +5,7 @@ con una aplicación móvil para mesón y bodega conectada al mismo inventario po
 La aplicación móvil existe como PWA (se instala desde el navegador) y como app híbrida Android/iOS hecha con Capacitor.
 Basado en el ejemplo `simple-crud-django`. Grupo 6 — APTC106 Taller de Desarrollo Web y Móvil (UNAB).
 
-**Despliegue en la nube (ES4):** https://USUARIO.pythonanywhere.com — ver [Despliegue](#despliegue-en-pythonanywhere).
+**Despliegue en la nube (ES4):** https://gbiggios.pythonanywhere.com — ver [Despliegue](#despliegue-en-pythonanywhere).
 
 ## Tecnologías
 
