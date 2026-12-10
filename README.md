@@ -89,6 +89,8 @@ a `https://` y WhiteNoise sirve los estáticos. La cuenta gratuita exige renovar
 
 ## App híbrida Android/iOS (Capacitor)
 
+**Descarga del APK:** [Release v1.4.0](https://github.com/gbiggios/ferreteria-el-constructor/releases/tag/v1.4.0). Para instalarlo, abrir el archivo en el teléfono y permitir "Instalar apps desconocidas".
+
 La carpeta `mobile-app/` envuelve la PWA en una app nativa. La interfaz va **dentro** de la app (abre sin señal) y los
 datos se piden a la API del servidor en la nube, cuya dirección está en `mobile-app/servidor.json`.
 
