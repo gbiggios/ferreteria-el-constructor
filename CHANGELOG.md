@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1] — 2026-12-09
+
+- App móvil: sin sesión ya no muestra un usuario de ejemplo ni "Cerrar sesión" en la cabecera; con sesión muestra
+  el usuario y sus perfiles. La sucursal, el PIN de turno y el turno eran solo ilustrativos de los mockups y ya no
+  aparecen en el sistema real (siguen en el modo demostración).
+
 ## [1.4.0] — 2026-12-09 (ES4: app híbrida, caja y despliegue en la nube)
 
 - **Caja** (`/caja/`): busca la preventa por folio o por su QR y registra el pago. Al pagar se descuenta el stock de

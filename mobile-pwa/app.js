@@ -240,6 +240,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!state.modoDemo && (ES_APP_NATIVA || matchMedia("(max-width: 520px)").matches)) {
     document.body.classList.add("dispositivo");
   }
+  if (!state.modoDemo) {
+    document.body.classList.add("sistema-real");
+    actualizarCabecera();
+  }
   setupEventListeners();
   actualizarEstadoRed();
 
@@ -293,8 +297,22 @@ function aplicarPerfiles() {
   document.querySelectorAll("[data-rol]").forEach((el) => {
     el.classList.toggle("sin-perfil", !tieneRol(el.dataset.rol));
   });
-  const salir = document.getElementById("boton-salir");
-  if (salir) salir.style.display = state.modoDemo ? "none" : "";
+  actualizarCabecera();
+}
+
+// Sin sesión la cabecera no muestra usuario ni "Cerrar sesión"; con sesión muestra el usuario y sus perfiles
+function actualizarCabecera() {
+  if (state.modoDemo) return; // los mockups conservan sus textos de ejemplo
+  const usuario = state.usuario;
+  const bloque = document.getElementById("cabecera-usuario");
+  if (bloque) bloque.style.visibility = usuario ? "visible" : "hidden";
+  const cabecera = document.getElementById("header-usuario");
+  if (cabecera) cabecera.textContent = usuario ? (usuario.username || "") : "";
+  const perfil = document.getElementById("dash-perfil");
+  if (perfil) {
+    const roles = (usuario && usuario.roles) || [];
+    perfil.textContent = roles.length ? "Perfil: " + roles.join(", ") : "Solo consulta del catálogo";
+  }
 }
 
 async function entrar(usuario) {
@@ -303,8 +321,6 @@ async function entrar(usuario) {
   aplicarPerfiles();
   const nombre = document.getElementById("dash-nombre");
   if (nombre) nombre.textContent = usuario.nombre;
-  const cabecera = document.getElementById("header-usuario");
-  if (cabecera) cabecera.textContent = usuario.username || "";
   switchView("dashboard");
   try {
     await cargarCatalogo();
@@ -353,6 +369,7 @@ async function cerrarSesion() {
   state.usuario = null;
   state.cart = [];
   renderCart();
+  actualizarCabecera();
   switchView("login");
 }
 

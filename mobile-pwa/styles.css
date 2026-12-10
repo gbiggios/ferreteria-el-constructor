@@ -824,3 +824,5 @@ body.dispositivo .phone-wrapper {
 body.dispositivo .status-bar { display: none; }
 body.dispositivo .screen-container { background: var(--fondo); }
 
+/* Elementos solo ilustrativos de los mockups (sucursal, PIN, turno): con el sistema real no se muestran */
+body.sistema-real .solo-demo { display: none !important; }
